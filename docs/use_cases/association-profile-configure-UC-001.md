@@ -6,13 +6,14 @@
 **Use Case Name:** Configure Association Profile  
 **Primary Actor:** Association Admin  
 **Goal:** Configure an association profile with an API key so that the CLI can authenticate with the Konzertmeister API  
-**Status:** Implemented
+**Trigger:** Admin sets up the CLI for an association or replaces the values of an existing profile  
+**Status:** Implemented  
+**Requirements:** [FR-001, FR-002, FR-012, NFR-004, NFR-006](../requirements.md)
 
 ## Preconditions
 
 - The CLI (`km`) is installed
 - The admin has an API key for the association (obtained from the Konzertmeister web UI)
-- The admin knows the creator email if the profile will be used to create appointments.
 
 ## Main Success Scenario
 
@@ -21,28 +22,26 @@
 3. Admin enters the API key.
 4. System prompts for the creator email.
 5. Admin enters the creator email.
-6. System stores the profile (name, API key, and optional creator email) in the configuration file (`<config-dir>/km/config.toml`).
+6. System stores the profile (name, API key, and creator email) in the configuration file (BR-003).
 7. System confirms that the profile has been saved.
 
 ## Alternative Flows
 
 ### A1: Values Provided via Flags
 
-**Trigger:** Admin provides `--api-key` and/or `--creator-mail` flags (step 1)
+**Trigger:** Admin supplies `--api-key`, `--creator-mail`, or both (step 2)
 **Flow:**
 
-1. Admin runs `km config set <profile-name> --api-key "key" --creator-mail "mail"`.
-2. System skips prompts for provided values, prompts only for missing ones.
-3. Use case continues at step 6.
+1. System skips the prompt for each supplied value and prompts only for the missing ones.
+2. Use case continues at step 6.
 
 ### A2: Profile Already Exists
 
 **Trigger:** Profile name matches an existing profile (step 6)
 **Flow:**
 
-1. System overwrites the existing profile values.
-2. System confirms that the profile has been saved.
-3. Use case ends.
+1. System replaces all values of the existing profile (BR-002).
+2. Use case continues at step 7.
 
 ### A3: Set Default Profile
 
@@ -60,7 +59,7 @@
 **Trigger:** The requested default profile does not exist (step 1; A3 step 2)
 **Flow:**
 
-1. System displays an error: "Profile '<name>' not found."
+1. System displays an error: "Profile '<name>' not found." and exits with code 1 (NFR-004).
 2. Use case ends.
 
 ### A5: No API Key Entered
@@ -68,7 +67,7 @@
 **Trigger:** Admin provides an empty API key (step 3)
 **Flow:**
 
-1. System displays an error: "API key must not be empty."
+1. System displays an error: "API key must not be empty." and exits with code 1 (NFR-004).
 2. Use case ends.
 
 ### A6: No Creator Email Entered
@@ -111,7 +110,6 @@
 
 - No profile is created or modified
 - The configuration file remains unchanged
-- An error message is displayed to the admin
 
 ## Business Rules
 
@@ -121,7 +119,7 @@ API keys must not be logged, echoed to the terminal, or included in error output
 
 ### BR-002: Profile Name Uniqueness
 
-Each profile name must be unique within the configuration file. Setting a profile that already exists overwrites the API key.
+Each profile name is unique within the configuration file. Setting a profile that already exists replaces all its values: the API key and the creator email. A creator email that is not entered again is removed from the profile.
 
 ### BR-003: Configuration Directory
 
@@ -137,4 +135,4 @@ The admin can check the resolved path with `km config path`.
 
 ### BR-004: Association Selection
 
-If no default is set and `--association` is not provided, commands that require an association must display an error with the list of available profiles.
+If no default is set and `--association` is not provided, commands that require an association display an error with the list of available profiles and exit with code 1.

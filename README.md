@@ -221,7 +221,8 @@ This triggers a build for all supported platforms and creates a GitHub Release w
 
 - [Vision](docs/vision.md) — project goals and scope
 - [Requirements](docs/requirements.md) — functional and non-functional requirements
-- [Use cases](docs/use_cases/use_cases.md) — feature overview, specifications, and test traceability
+- [Use case diagram](docs/use_cases.puml) — actors and use cases
+- [Use cases](docs/use_cases/) — use case specifications
 - [API spec](docs/openapi.json) — OpenAPI 3.1 (source: `https://rest.konzertmeister.app/v3/api-docs/m2m`)
 
 ## Contributing

@@ -5,39 +5,42 @@
 **Use Case ID:** UC-007  
 **Use Case Name:** Update Member  
 **Primary Actor:** Association Admin  
+**Secondary Actors:** Konzertmeister API  
 **Goal:** Change a member's details or data fields using their email address.  
-**Status:** Implemented
+**Trigger:** A member's details or data fields change  
+**Status:** Implemented  
+**Requirements:** [FR-016, NFR-004, NFR-005, C-003](../requirements.md)
 
 ## Preconditions
 
-- An association profile with an API key is configured for a live request.
+- An association profile with an API key is configured for a live request (see UC-001).
 - The admin is authorized to update members of the association.
 - The admin knows the member's email address.
 
 ## Main Success Scenario
 
 1. Admin runs `km member update --mail person@example.com` with at least one changed detail or data field.
-2. System checks that a change was supplied and validates its value.
-3. System selects the association profile and requests the member update.
+2. System checks that a change was supplied and validates the supplied values.
+3. System selects the association profile and requests the member update from the Konzertmeister API.
 4. System confirms the update and exits successfully.
 
 ## Alternative Flows
 
 ### A1: Change Data Fields
 
-**Trigger:** Admin supplies one or more `--prop-*` values (step 1)  
+**Trigger:** Admin supplies one or more `--prop-*` values (step 3)  
 **Flow:**
 
-1. System includes each valid value with its data field's external ID.
-2. Use case continues at step 3.
+1. System sends each validated value with its data field's external ID in the request (UC-006 BR-002).
+2. Use case continues at step 4.
 
 ### A2: Preview Request
 
-**Trigger:** Admin provides `--dry-run` (step 1)  
+**Trigger:** Admin supplies `--dry-run` (step 3)  
 **Flow:**
 
-1. System displays the resolved request as JSON.
-2. Member data remains unchanged.
+1. System displays the resolved request as JSON instead of sending it.
+2. System exits with code 0; member data remains unchanged.
 3. Use case ends.
 
 ### A3: Nothing to Update
@@ -46,30 +49,51 @@
 **Flow:**
 
 1. System reports that a name, mobile phone, or data field must be supplied.
-2. Use case ends.
+2. System exits with code 1 (NFR-004).
+3. Use case ends.
 
-### A4: Name Restricted by Account State
+### A4: Invalid Data Field Value
 
-**Trigger:** Admin changes a registered account's first or last name (step 3)  
+**Trigger:** A data field value does not match its type (step 2)  
 **Flow:**
 
-1. The service rejects the restricted change and the system reports the error.
-2. Use case ends.
+1. System reports the invalid value and its data field.
+2. System exits with code 1 (NFR-004).
+3. Use case ends.
 
-### A5: Member or Association Unavailable
+### A5: Name Restricted by Account State
 
-**Trigger:** The member cannot be found or the selected association profile does not exist (step 3)  
+**Trigger:** Admin changes the first or last name of a member whose account has signed up (step 3)  
 **Flow:**
 
-1. System reports the missing member or profile.
-2. Use case ends.
+1. The Konzertmeister API rejects the change (BR-002).
+2. System reports the HTTP status code and API error message (NFR-005) and exits with code 1 (NFR-004).
+3. Use case ends.
 
-### A6: Invalid Data Field or Service Error
+### A6: Member or Association Unavailable
 
-**Trigger:** A data field value is invalid or the update is rejected (step 2)  
+**Trigger:** The selected association profile does not exist, no default is set, or the member cannot be found (step 3)  
 **Flow:**
 
-1. System reports the invalid value or service error.
+1. System reports the missing profile or member.
+2. System exits with code 1 (NFR-004).
+3. Use case ends.
+
+### A7: Service Error
+
+**Trigger:** The Konzertmeister API rejects the update or cannot be reached (step 3)  
+**Flow:**
+
+1. System reports the HTTP status code and API error message (NFR-005).
+2. System exits with code 1 (NFR-004).
+3. Use case ends.
+
+### A8: Missing or Malformed Arguments
+
+**Trigger:** Admin omits `--mail` or supplies a `--prop-*` value that is not in `EXT=VALUE` form (step 1)  
+**Flow:**
+
+1. System reports the argument error and exits with code 2 (NFR-004).
 2. Use case ends.
 
 ## Postconditions
@@ -81,8 +105,7 @@
 
 ### Failure Postconditions
 
-- The CLI does not confirm an update.
-- An error is reported and the command exits unsuccessfully.
+- The CLI does not confirm an update that the Konzertmeister API has not accepted.
 
 ## Business Rules
 
@@ -92,7 +115,7 @@
 
 ### BR-002: Account Name Restriction
 
-The service permits first and last name changes only while the member account has not signed up. The CLI sends the requested change and reports any rejection.
+The Konzertmeister API permits first and last name changes only while the member account has not signed up. The CLI sends the requested change and reports any rejection.
 
 ### BR-003: Data Fields and Preview
 

@@ -12,7 +12,7 @@
 | FR-006 | Create appointment     | As an association admin, I want to create an appointment from a template using a naive datetime so that the CLI applies my machine's timezone when the local time is unambiguous. | High     | Implemented |
 | FR-007 | Batch creation         | As an association admin, I want to create multiple appointments from a JSON file so that I can automate bulk event creation.                                                        | Medium   | Open   |
 | FR-008 | List JSON output       | As an association admin, I want list commands to output their results as JSON by default so that I can pipe them to tools like jq or Miller for further processing.                  | High     | Implemented |
-| FR-009 | Appointment table      | As an association admin, I want an appointment table with key fields (id, name, start, end, location, deadlines, active, tags) so that I can quickly scan appointments in the terminal. | Low | Implemented |
+| FR-009 | Appointment table      | As an association admin, I want an appointment table with key fields (id, name, start, end, location, deadlines, active, tags) so that I can scan appointments in the terminal without reading JSON. | Low | Implemented |
 | FR-010 | Local datetime display | As an association admin, I want datetimes displayed in the appointment's local timezone by default so that I can verify times without manual UTC conversion.                        | High     | Implemented |
 | FR-011 | UTC output             | As an association admin, I want a `--utc` flag to display datetimes in raw UTC so that I can use the data in scripts that expect UTC.                                               | Low      | Implemented |
 | FR-012 | Creator mail config    | As an association admin, I want to configure the creator email per association profile so that appointment creation uses an authorized account.                                     | High     | Implemented |
@@ -32,18 +32,18 @@
 
 | ID      | Title          | Requirement                                                             | Category    | Priority | Status |
 |---------|----------------|-------------------------------------------------------------------------|-------------|----------|--------|
-| NFR-001 | Startup time   | CLI commands must start executing within 100ms on standard hardware.    | Performance | Medium   | Open   |
+| NFR-001 | Startup time   | `km --version` must complete within 100 ms (median of 10 runs) on the GitHub Actions `ubuntu-latest` runner. | Performance | Medium | Open |
 | NFR-002 | Cross-platform | CLI must compile and run on Linux, macOS, and Windows.                  | Portability | High     | Open   |
 | NFR-003 | No runtime     | CLI must be a single static binary without runtime dependencies.        | Portability | High     | Open   |
-| NFR-004 | Exit codes     | CLI must return exit code 0 for success and help, 1 for runtime errors, and 2 for argument errors. | Usability | High | Implemented |
-| NFR-005 | Error messages | Error messages must include the HTTP status code and API error message. | Usability   | High     | Open   |
-| NFR-006 | Key security   | API keys must not be logged or included in error output.                | Security    | High     | Open   |
+| NFR-004 | Exit codes     | CLI must return exit code 0 for success and help, 2 when the command line cannot be parsed (unknown option, missing or malformed argument, value outside a fixed set), and 1 for every other error, including values the CLI rejects after parsing. | Usability | High | Implemented |
+| NFR-005 | Error messages | Error messages must include the HTTP status code and API error message. | Usability   | High     | Implemented |
+| NFR-006 | Key security   | API keys must not be logged or included in error output.                | Security    | High     | Implemented |
 
 ## Constraints
 
 | ID    | Title         | Constraint                                                                            | Category  | Priority | Status |
 |-------|---------------|---------------------------------------------------------------------------------------|-----------|----------|--------|
 | C-001 | Language      | CLI must be implemented in Rust.                                                      | Technical | High     | Open   |
-| C-002 | API version   | CLI targets the documented Konzertmeister M2M endpoints (v4 and attendance v2).                                      | Technical | High     | Open   |
-| C-003 | API endpoints | CLI supports the documented M2M endpoints for appointments, members, replies, and attendance. | Technical | High     | Open   |
-| C-004 | Open source   | Project should be publicly available on GitHub.                                       | Business  | High     | Open   |
+| C-002 | API version   | CLI targets the documented Konzertmeister M2M endpoints (v4 and attendance v2).                                      | Technical | High     | Implemented |
+| C-003 | API endpoints | CLI supports the documented M2M endpoints for appointments, members, replies, and attendance. | Technical | High     | Implemented |
+| C-004 | Open source   | Project source must be publicly available on GitHub.                                       | Business  | High     | Open   |

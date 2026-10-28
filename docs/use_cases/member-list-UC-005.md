@@ -5,26 +5,28 @@
 **Use Case ID:** UC-005  
 **Use Case Name:** List Members  
 **Primary Actor:** Association Admin  
+**Secondary Actors:** Konzertmeister API  
 **Goal:** View the association roster, including member details and data fields, to check current records.  
-**Status:** Implemented
+**Trigger:** Admin wants to check the association's member records  
+**Status:** Implemented  
+**Requirements:** [FR-008, FR-014, FR-019, NFR-004, NFR-005, C-003](../requirements.md)
 
 ## Preconditions
 
-- An association profile with an API key is configured.
-- The admin can access the association.
+- At least one association profile is configured (see UC-001).
 
 ## Main Success Scenario
 
 1. Admin runs `km member list`.
 2. System selects the default association profile.
-3. System retrieves the association's members and their data fields.
+3. System retrieves the association's members and their data fields from the Konzertmeister API.
 4. System displays the members as JSON and exits successfully.
 
 ## Alternative Flows
 
 ### A1: Select Association
 
-**Trigger:** Admin provides `--association` (step 1)  
+**Trigger:** Admin supplies `--association` (step 2)  
 **Flow:**
 
 1. System selects the named association profile.
@@ -32,55 +34,63 @@
 
 ### A2: Filter by Email
 
-**Trigger:** Admin provides `--mail` (step 1)  
+**Trigger:** Admin supplies `--mail` (step 3)  
 **Flow:**
 
-1. System keeps members whose email matches the supplied address, ignoring case.
+1. System keeps the retrieved members whose email matches the supplied address, ignoring case.
 2. Use case continues at step 4.
 
-### A3: Table Output
+### A3: No Members Match
 
-**Trigger:** Admin provides `--format table` (step 1)  
+**Trigger:** The roster or the filtered result is empty (step 3)  
 **Flow:**
 
-1. System displays each member's name, email, and mobile phone in a table.
-2. Use case ends.
+1. Use case continues at step 4 with an empty list.
 
-### A4: No Members Match
+### A4: Table Output
 
-**Trigger:** The roster or filtered result is empty (step 3)  
+**Trigger:** Admin supplies `--format table` (step 4)  
 **Flow:**
 
-1. System displays an empty list and exits successfully.
+1. System displays each member's name, email, and mobile phone in a table and exits successfully.
 2. Use case ends.
 
 ### A5: Association Unavailable
 
-**Trigger:** The selected association profile does not exist (step 2)  
+**Trigger:** The selected association profile does not exist, or no default is set (step 2)  
 **Flow:**
 
-1. System reports the missing profile and available profile names.
-2. Use case ends.
+1. System reports the missing profile and the available profile names.
+2. System exits with code 1 (NFR-004).
+3. Use case ends.
 
 ### A6: Service Error
 
-**Trigger:** The roster cannot be retrieved (step 3)  
+**Trigger:** The Konzertmeister API rejects the request or cannot be reached (step 3)  
 **Flow:**
 
-1. System reports the service error and exits unsuccessfully.
+1. System reports the HTTP status code and API error message (NFR-005).
+2. System exits with code 1 (NFR-004).
+3. Use case ends.
+
+### A7: Invalid Arguments
+
+**Trigger:** Admin supplies an unknown option or a `--format` value other than `json` or `table` (step 1)  
+**Flow:**
+
+1. System reports the argument error and exits with code 2 (NFR-004).
 2. Use case ends.
 
 ## Postconditions
 
 ### Success Postconditions
 
-- The requested member list is displayed, including an empty list when nothing matches.
+- The requested member list is displayed, an empty list when nothing matches.
 - No member record is changed.
 
 ### Failure Postconditions
 
-- No member list is displayed.
-- An error is reported and the command exits unsuccessfully.
+- No partial member list is displayed.
 
 ## Business Rules
 
