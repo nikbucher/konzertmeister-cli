@@ -5,23 +5,29 @@ actor "Association Admin" as admin
 actor "Konzertmeister API" as api
 
 rectangle "km — Konzertmeister CLI" {
-    usecase "UC-001\nConfigure Association Profile" as UC001
-    usecase "UC-002\nList Appointments" as UC002
-    usecase "UC-003\nCreate Appointment" as UC003
-    usecase "UC-004\nBatch Create Appointments" as UC004
-    usecase "UC-005\nList Members" as UC005
-    usecase "UC-006\nAdd Member" as UC006
-    usecase "UC-007\nUpdate Member" as UC007
-    usecase "UC-008\nList Replies" as UC008
-    usecase "UC-009\nList Attendances" as UC009
-    usecase "UC-010\nShow Version" as UC010
-    usecase "UC-011\nGenerate Shell Completions" as UC011
+    package "Setup" {
+        usecase "UC-001\nConfigure Association Profile" as UC001
+        usecase "UC-010\nShow Version" as UC010
+        usecase "UC-011\nGenerate Shell Completions" as UC011
+    }
+    package "Appointments" {
+        usecase "UC-002\nList Appointments" as UC002
+        usecase "UC-003\nCreate Appointment" as UC003
+    }
+    package "Members" {
+        usecase "UC-005\nList Members" as UC005
+        usecase "UC-006\nAdd Member" as UC006
+        usecase "UC-007\nUpdate Member" as UC007
+    }
+    package "Participation" {
+        usecase "UC-008\nList Replies" as UC008
+        usecase "UC-009\nList Attendances" as UC009
+    }
 }
 
 admin --> UC001
 admin --> UC002
 admin --> UC003
-admin --> UC004
 admin --> UC005
 admin --> UC006
 admin --> UC007
@@ -32,7 +38,6 @@ admin --> UC011
 
 UC002 --> api
 UC003 --> api
-UC004 --> api
 UC005 --> api
 UC006 --> api
 UC007 --> api
