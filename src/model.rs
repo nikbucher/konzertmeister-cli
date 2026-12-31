@@ -128,6 +128,7 @@ pub struct AppointmentDto {
 	pub id: Option<i64>,
 	pub name: Option<String>,
 	pub description: Option<String>,
+	pub leader_only_description: Option<String>,
 	pub start: Option<String>,
 	pub end: Option<String>,
 	pub timezone_id: Option<String>,
@@ -215,6 +216,7 @@ pub struct MemberDto {
 	pub lastname: Option<String>,
 	pub mobile_phone: Option<String>,
 	pub address: Option<AddressDto>,
+	pub membership_sub_orgs: Option<Vec<OrgDto>>,
 	#[serde(default)]
 	pub properties: Vec<MemberPropertyDto>,
 }
@@ -329,6 +331,13 @@ mod tests {
 		assert_eq!(dto.location.as_ref().unwrap().name.as_deref(), Some("Town Hall"));
 	}
 
+	/// UC-002 | Main Success Scenario
+	#[test]
+	fn uc002_appointment_json_keeps_leader_only_description() {
+		let dto: AppointmentDto = serde_json::from_str(r#"{"id":123,"leaderOnlyDescription":"Bring the keys"}"#).unwrap();
+		assert_eq!(serde_json::to_value(dto).unwrap()["leaderOnlyDescription"], "Bring the keys");
+	}
+
 	/// UC-003 | Main Success Scenario
 	#[test]
 	fn uc003_create_input_serializes_camel_case() {
@@ -348,7 +357,7 @@ mod tests {
 		assert!(!json.contains("\"description\""));
 	}
 
-	/// UC-003 | A3: Override Description
+	/// UC-003 | A4: Override Description
 	#[test]
 	fn uc003_create_input_with_description() {
 		let input = CreateAppointmentInput {
@@ -372,6 +381,13 @@ mod tests {
 		assert_eq!(member.address.as_ref().unwrap().city.as_deref(), Some("Zurich"));
 		assert!(member.properties[0].member_property_options.is_empty());
 		assert_eq!(member.properties[0].value_select_option.as_ref().unwrap().name.as_deref(), Some("Brass"));
+	}
+
+	/// UC-005 | Main Success Scenario
+	#[test]
+	fn uc005_member_json_keeps_sub_associations() {
+		let member: MemberDto = serde_json::from_str(r#"{"kmUserId":42,"membershipSubOrgs":[{"id":7,"name":"Brass"}]}"#).unwrap();
+		assert_eq!(serde_json::to_value(member).unwrap()["membershipSubOrgs"][0]["name"], "Brass");
 	}
 
 	/// UC-006 | Main Success Scenario

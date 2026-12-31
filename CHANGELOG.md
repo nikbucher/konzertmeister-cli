@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `km completions <shell>` — print a tab completion script for bash, zsh, fish, elvish or PowerShell
+- `leaderOnlyDescription` in the JSON output of `km appointment list` and `km appointment create`
+- `membershipSubOrgs` in the JSON output of `km member list`
 
 ## [0.3.0] - 2026-10-18
 
