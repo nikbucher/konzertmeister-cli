@@ -18,9 +18,9 @@
 
 ## Main Success Scenario
 
-1. Admin runs `km member add --mail person@example.com` with optional details and data fields.
-2. System checks the supplied data field values and selects the association profile.
-3. System requests from the Konzertmeister API that the person be added to the association.
+1. Admin runs `km member add --mail person@example.com` with optional member details (BR-004) and data fields.
+2. System checks the supplied data field values.
+3. System selects the association profile and requests from the Konzertmeister API that the person be added to the association.
 4. System reports success to the admin and exits successfully.
 
 ## Alternative Flows
@@ -61,7 +61,7 @@
 
 ### A5: Association Unavailable
 
-**Trigger:** The selected association profile does not exist, or no default is set (step 2)  
+**Trigger:** The selected association profile does not exist, or no default is set (step 3)  
 **Flow:**
 
 1. System reports the missing profile and the available profile names.
@@ -108,4 +108,8 @@ String, number, date-time, and Boolean data fields are supplied through repeatab
 
 ### BR-003: Preview and Success Output
 
-`--dry-run` writes the request JSON to stdout without sending it. A successful live request writes a confirmation to stderr and exits with code 0; the Konzertmeister API returns no response body.
+`--dry-run` writes the request JSON to stdout without sending it; the preview needs no association profile. A successful live request writes a confirmation to stderr and exits with code 0; the Konzertmeister API returns no response body.
+
+### BR-004: Member Details
+
+The member details are first name, last name, and mobile phone, supplied through `--firstname`, `--lastname`, and `--mobile-phone`. Each is optional.

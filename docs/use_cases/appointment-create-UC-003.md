@@ -125,7 +125,7 @@
 
 ### Failure Postconditions
 
-- No appointment is created
+- The CLI does not report an appointment as created that the Konzertmeister API has not returned
 
 ## Business Rules
 

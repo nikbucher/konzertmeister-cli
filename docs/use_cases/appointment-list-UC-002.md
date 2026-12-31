@@ -40,7 +40,7 @@
 **Trigger:** Admin supplies `--type`, `--active`, `--cancelled`, `--published`, `--unpublished`, or `--tag` (step 3)
 **Flow:**
 
-1. System requests only the appointments that match the supplied filters.
+1. System requests only the appointments that match the supplied filters (BR-006).
 2. Use case continues at step 4.
 
 ### A3: Sort Results
@@ -121,11 +121,20 @@
 
 ### A12: Invalid Arguments
 
-**Trigger:** Admin supplies an unknown option or an option value outside its fixed set, e.g. for `--sort` or `--format` (step 1)
+**Trigger:** Admin supplies an unknown option, an option value outside its fixed set, e.g. for `--sort` or `--format`, or both `--published` and `--unpublished` (step 1)
 **Flow:**
 
 1. System reports the argument error and exits with code 2 (NFR-004).
 2. Use case ends.
+
+### A13: Unreadable Date
+
+**Trigger:** `--from` or `--to` has none of the formats of BR-005 or names a date that does not exist (step 3)
+**Flow:**
+
+1. System reports the invalid value with an example of a valid one, before any request is sent.
+2. System exits with code 1 (NFR-004).
+3. Use case ends.
 
 ## Postconditions
 
@@ -164,3 +173,12 @@ Datetimes are displayed in each appointment's local timezone by default. The `--
 - **Date** (`2026-01-01`): expanded to `2026-01-01T00:00:00Z` for `--from`, `2026-01-01T23:59:59Z` for `--to`.
 - **Naive datetime** (`2026-01-01T14:00:00`): treated as UTC, `Z` is appended.
 - **Full datetime** (`2026-01-01T14:00:00Z`, `2026-01-01T14:00:00+02:00`): passed through unchanged.
+
+A value in none of these formats, or a date or time that does not exist (`2026-02-30`, `2026-01-01T25:00:00`), is rejected before any request is sent.
+
+### BR-006: Appointment Filters
+
+- `--type` takes an appointment type ID and can be repeated; without it, appointments of every type are listed.
+- `--active` keeps active appointments, `--cancelled` keeps cancelled ones; with both, appointments of either status are listed.
+- `--published` keeps published appointments, `--unpublished` keeps unpublished ones. The two options are mutually exclusive.
+- `--tag` takes a tag name and can be repeated. The tags are passed to the Konzertmeister API, which decides how several tags are combined.

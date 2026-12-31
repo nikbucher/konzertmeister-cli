@@ -70,18 +70,18 @@
 2. System reports the HTTP status code and API error message (NFR-005) and exits with code 1 (NFR-004).
 3. Use case ends.
 
-### A6: Member or Association Unavailable
+### A6: Association Unavailable
 
-**Trigger:** The selected association profile does not exist, no default is set, or the member cannot be found (step 3)  
+**Trigger:** The selected association profile does not exist, or no default is set (step 3)  
 **Flow:**
 
-1. System reports the missing profile or member.
+1. System reports the missing profile and the available profile names.
 2. System exits with code 1 (NFR-004).
 3. Use case ends.
 
 ### A7: Service Error
 
-**Trigger:** The Konzertmeister API rejects the update or cannot be reached (step 3)  
+**Trigger:** The Konzertmeister API rejects the update, also when no member has the supplied email, or cannot be reached (step 3)  
 **Flow:**
 
 1. System reports the HTTP status code and API error message (NFR-005).
@@ -119,4 +119,4 @@ The Konzertmeister API permits first and last name changes only while the member
 
 ### BR-003: Data Fields and Preview
 
-Data fields follow UC-006 BR-002. `--dry-run` writes the request JSON to stdout without sending it. A successful live request writes a confirmation to stderr and exits with code 0.
+Data fields follow UC-006 BR-002. `--dry-run` writes the request JSON to stdout without sending it; the preview needs no association profile. A successful live request writes a confirmation to stderr and exits with code 0.

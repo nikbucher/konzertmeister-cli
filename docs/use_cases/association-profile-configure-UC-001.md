@@ -102,7 +102,7 @@
 
 ### Success Postconditions
 
-- The association profile is stored in `<config-dir>/km/config.toml`
+- The association profile is stored in the configuration file (BR-003)
 - The API key and any supplied creator email are persisted and available for subsequent commands
 - If a default was set, subsequent commands without `--association` use this profile
 
@@ -123,13 +123,13 @@ Each profile name is unique within the configuration file. Setting a profile tha
 
 ### BR-003: Configuration Directory
 
-The configuration file is stored at `<config-dir>/km/config.toml`, where `<config-dir>` is the platform-standard user configuration directory:
+The configuration file is stored in the platform-standard user configuration directory:
 
-| Platform | `<config-dir>`                    |
-|----------|-----------------------------------|
-| Linux    | `$XDG_CONFIG_HOME` or `~/.config` |
-| macOS    | `~/Library/Application Support`   |
-| Windows  | `C:\Users\<user>\AppData\Roaming` |
+| Platform | Configuration file                                                       |
+|----------|--------------------------------------------------------------------------|
+| Linux    | `$XDG_CONFIG_HOME/km/config.toml`, by default `~/.config/km/config.toml` |
+| macOS    | `~/Library/Application Support/km/config.toml`                           |
+| Windows  | `C:\Users\<user>\AppData\Roaming\km\config\config.toml`                 |
 
 The admin can check the resolved path with `km config path`.
 
