@@ -69,3 +69,15 @@ fn uc011_unsupported_shell_is_rejected() {
 	assert_eq!(output.status.code(), Some(2));
 	assert!(output.stdout.is_empty());
 }
+
+/// UC-002 | A12: Invalid Arguments
+/// Business Rules: BR-006
+#[test]
+fn uc002_published_and_unpublished_are_exclusive() {
+	let output = Command::new(env!("CARGO_BIN_EXE_km"))
+		.args(["appointment", "list", "--published", "--unpublished"])
+		.output()
+		.expect("run km");
+	assert_eq!(output.status.code(), Some(2));
+	assert!(output.stdout.is_empty());
+}

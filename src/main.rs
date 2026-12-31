@@ -62,7 +62,7 @@ fn handle_config(action: ConfigAction) -> anyhow::Result<()> {
 fn handle_list(args: ListArgs) -> anyhow::Result<()> {
 	let (_, profile) = selected_profile(args.association.as_deref())?;
 
-	let filter = build_filter(&args);
+	let filter = build_filter(&args)?;
 	let appointments = api::list_appointments(&profile.api_key, &filter)?;
 
 	match args.format {
@@ -79,7 +79,7 @@ fn handle_create(args: CreateArgs) -> anyhow::Result<()> {
 		.as_deref()
 		.ok_or_else(|| anyhow::anyhow!("Creator email not configured for profile '{profile_name}'. Run 'km config set {profile_name}' to add it."))?;
 
-	let start_zoned = resolve_start_zoned(&args.start)?;
+	let start_zoned = resolve_zoned(&args.start, "--start")?;
 
 	let input = CreateAppointmentInput {
 		name: args.name,
@@ -157,7 +157,7 @@ fn build_member_input(args: MemberWriteArgs) -> anyhow::Result<MemberInput> {
 		properties.push(MemberPropertyInput::new(ext, MemberPropertyValue::Number(number)));
 	}
 	for (ext, value) in args.prop_date {
-		let date = resolve_start_zoned(&value)?;
+		let date = resolve_zoned(&value, &format!("data field '{ext}'"))?;
 		properties.push(MemberPropertyInput::new(ext, MemberPropertyValue::Date(date)));
 	}
 	for (ext, value) in args.prop_bool {
@@ -219,48 +219,82 @@ fn handle_attendance_list(args: AttendanceListArgs) -> anyhow::Result<()> {
 	}
 }
 
-/// Resolve a start datetime to a zoned ISO 8601 string (UC-003 BR-001).
+/// A readable datetime with its UTC offset text (`Z`, `+02:00`), if one was supplied.
+struct DateTimeInput<'a> {
+	datetime: chrono::NaiveDateTime,
+	offset: Option<&'a str>,
+}
+
+/// Read `YYYY-MM-DD`. Returns None for any other format and for dates that do not exist.
+fn parse_date(input: &str) -> Option<chrono::NaiveDate> {
+	let date = chrono::NaiveDate::parse_from_str(input, "%Y-%m-%d").ok()?;
+	// chrono also accepts unpadded and signed numbers, which the API does not
+	(date.format("%Y-%m-%d").to_string() == input).then_some(date)
+}
+
+/// Read `YYYY-MM-DDTHH:MM[:SS]` with an optional offset. Returns None for any other format and for dates or times that do not exist.
+fn parse_datetime(input: &str) -> Option<DateTimeInput<'_>> {
+	let (date, rest) = input.split_once('T')?;
+	let (time, offset) = match rest.find(['Z', '+', '-']) {
+		Some(index) => (&rest[..index], Some(&rest[index..])),
+		None => (rest, None),
+	};
+	if let Some(offset) = offset {
+		chrono::DateTime::parse_from_rfc3339(&format!("2000-01-01T00:00:00{offset}")).ok()?;
+	}
+	let (parsed, canonical) = match chrono::NaiveTime::parse_from_str(time, "%H:%M") {
+		Ok(parsed) => (parsed, "%H:%M"),
+		Err(_) => (chrono::NaiveTime::parse_from_str(time, "%H:%M:%S%.f").ok()?, "%H:%M:%S"),
+	};
+	if !time.starts_with(&parsed.format(canonical).to_string()) {
+		return None;
+	}
+	Some(DateTimeInput {
+		datetime: parse_date(date)?.and_time(parsed),
+		offset,
+	})
+}
+
+/// Resolve a datetime to a zoned ISO 8601 string (UC-003 BR-001).
 /// - Naive datetime → interpret as local machine timezone, convert to offset format.
 /// - UTC or zoned datetime → pass through unchanged.
-fn resolve_start_zoned(input: &str) -> anyhow::Result<String> {
+///
+/// `source` names the option or data field in error messages.
+fn resolve_zoned(input: &str, source: &str) -> anyhow::Result<String> {
 	if !input.contains('T') {
-		anyhow::bail!("--start requires a datetime, not just a date. Example: 2026-06-15T19:30:00");
+		anyhow::bail!("{source} requires a datetime, not just a date: '{input}'. Example: 2026-06-15T19:30:00");
 	}
 
-	// Already has timezone info → pass through
-	if input.ends_with('Z') || input.contains('+') || input.rfind('-').is_some_and(|i| i > input.find('T').unwrap()) {
+	let parsed = parse_datetime(input).ok_or_else(|| anyhow::anyhow!("Invalid datetime format for {source}: '{input}'. Expected e.g. 2026-06-15T19:30:00"))?;
+	if parsed.offset.is_some() {
 		return Ok(input.to_string());
 	}
 
-	// Naive datetime → interpret as local machine timezone
-	let naive = chrono::NaiveDateTime::parse_from_str(input, "%Y-%m-%dT%H:%M:%S")
-		.or_else(|_| chrono::NaiveDateTime::parse_from_str(input, "%Y-%m-%dT%H:%M"))
-		.with_context(|| format!("Invalid datetime format: '{input}'. Expected e.g. 2026-06-15T19:30:00"))?;
-
-	let local = chrono::Local::now().timezone();
-	let zoned = naive
-		.and_local_timezone(local)
+	let zoned = parsed
+		.datetime
+		.and_local_timezone(chrono::Local)
 		.single()
-		.ok_or_else(|| anyhow::anyhow!("Ambiguous or invalid local time: '{input}'. Use an explicit offset instead, e.g. {input}+02:00"))?;
+		.ok_or_else(|| anyhow::anyhow!("Ambiguous or invalid local time for {source}: '{input}'. Use an explicit offset instead, e.g. {input}+02:00"))?;
 
-	Ok(zoned.format("%Y-%m-%dT%H:%M:%S%:z").to_string())
+	Ok(zoned.format("%Y-%m-%dT%H:%M:%S%.f%:z").to_string())
 }
 
 /// Normalize a date input to ISO 8601 date-time (UC-002 BR-005).
 /// - "2026-01-01"           → "2026-01-01T{suffix}"
 /// - "2026-01-01T14:00:00"  → "2026-01-01T14:00:00Z"
 /// - "2026-01-01T14:00:00Z" → unchanged
-fn normalize_datetime(input: &str, day_suffix: &str) -> String {
-	if !input.contains('T') {
-		format!("{input}T{day_suffix}")
-	} else if input.ends_with('Z') || input.contains('+') || input.rfind('-').is_some_and(|i| i > input.find('T').unwrap()) {
-		input.to_string()
-	} else {
-		format!("{input}Z")
+fn normalize_datetime(input: &str, day_suffix: &str, option: &str) -> anyhow::Result<String> {
+	if parse_date(input).is_some() {
+		return Ok(format!("{input}T{day_suffix}"));
+	}
+	match parse_datetime(input) {
+		Some(DateTimeInput { offset: Some(_), .. }) => Ok(input.to_string()),
+		Some(_) => Ok(format!("{input}Z")),
+		None => anyhow::bail!("Invalid date for {option}: '{input}'. Expected e.g. 2026-01-01 or 2026-01-01T14:00:00"),
 	}
 }
 
-fn build_filter(args: &ListArgs) -> AppointmentFilterInput {
+fn build_filter(args: &ListArgs) -> anyhow::Result<AppointmentFilterInput> {
 	let has_date_filter = args.from.is_some() || args.to.is_some();
 
 	let mut activation_status_list = Vec::new();
@@ -286,9 +320,9 @@ fn build_filter(args: &ListArgs) -> AppointmentFilterInput {
 
 	let date_mode = if has_date_filter { Some(DateMode::FromDate) } else { Some(DateMode::Upcoming) };
 
-	AppointmentFilterInput {
-		filter_start: args.from.as_deref().map(|d| normalize_datetime(d, "00:00:00Z")),
-		filter_end: args.to.as_deref().map(|d| normalize_datetime(d, "23:59:59Z")),
+	Ok(AppointmentFilterInput {
+		filter_start: args.from.as_deref().map(|d| normalize_datetime(d, "00:00:00Z", "--from")).transpose()?,
+		filter_end: args.to.as_deref().map(|d| normalize_datetime(d, "23:59:59Z", "--to")).transpose()?,
 		type_ids: if args.type_ids.is_empty() { ALL_TYPE_IDS.to_vec() } else { args.type_ids.clone() },
 		activation_status_list,
 		published_status,
@@ -296,7 +330,7 @@ fn build_filter(args: &ListArgs) -> AppointmentFilterInput {
 		sort_mode,
 		date_mode,
 		page: args.page,
-	}
+	})
 }
 
 #[cfg(test)]
@@ -306,61 +340,61 @@ mod tests {
 	/// UC-002 | BR-005: Date Input Normalization
 	#[test]
 	fn uc002_normalize_plain_date_from() {
-		assert_eq!(normalize_datetime("2026-01-01", "00:00:00Z"), "2026-01-01T00:00:00Z");
+		assert_eq!(normalize_datetime("2026-01-01", "00:00:00Z", "--from").unwrap(), "2026-01-01T00:00:00Z");
 	}
 
 	/// UC-002 | BR-005: Date Input Normalization
 	#[test]
 	fn uc002_normalize_plain_date_to() {
-		assert_eq!(normalize_datetime("2026-12-31", "23:59:59Z"), "2026-12-31T23:59:59Z");
+		assert_eq!(normalize_datetime("2026-12-31", "23:59:59Z", "--from").unwrap(), "2026-12-31T23:59:59Z");
 	}
 
 	/// UC-002 | BR-005: Date Input Normalization
 	#[test]
 	fn uc002_normalize_naive_datetime_appends_z() {
-		assert_eq!(normalize_datetime("2026-01-01T14:00:00", "00:00:00Z"), "2026-01-01T14:00:00Z");
+		assert_eq!(normalize_datetime("2026-01-01T14:00:00", "00:00:00Z", "--from").unwrap(), "2026-01-01T14:00:00Z");
 	}
 
 	/// UC-002 | BR-005: Date Input Normalization
 	#[test]
 	fn uc002_normalize_utc_datetime_unchanged() {
-		assert_eq!(normalize_datetime("2026-01-01T14:00:00Z", "00:00:00Z"), "2026-01-01T14:00:00Z");
+		assert_eq!(normalize_datetime("2026-01-01T14:00:00Z", "00:00:00Z", "--from").unwrap(), "2026-01-01T14:00:00Z");
 	}
 
 	/// UC-002 | BR-005: Date Input Normalization
 	#[test]
 	fn uc002_normalize_positive_offset_unchanged() {
-		assert_eq!(normalize_datetime("2026-01-01T14:00:00+02:00", "00:00:00Z"), "2026-01-01T14:00:00+02:00");
+		assert_eq!(normalize_datetime("2026-01-01T14:00:00+02:00", "00:00:00Z", "--from").unwrap(), "2026-01-01T14:00:00+02:00");
 	}
 
 	/// UC-002 | BR-005: Date Input Normalization
 	#[test]
 	fn uc002_normalize_negative_offset_unchanged() {
-		assert_eq!(normalize_datetime("2026-01-01T14:00:00-05:00", "00:00:00Z"), "2026-01-01T14:00:00-05:00");
+		assert_eq!(normalize_datetime("2026-01-01T14:00:00-05:00", "00:00:00Z", "--from").unwrap(), "2026-01-01T14:00:00-05:00");
 	}
 
 	/// UC-003 | BR-001: Naive Datetime Timezone Resolution
 	#[test]
 	fn uc003_resolve_start_utc_passthrough() {
-		assert_eq!(resolve_start_zoned("2026-06-15T19:30:00Z").unwrap(), "2026-06-15T19:30:00Z");
+		assert_eq!(resolve_zoned("2026-06-15T19:30:00Z", "--start").unwrap(), "2026-06-15T19:30:00Z");
 	}
 
 	/// UC-003 | BR-001: Naive Datetime Timezone Resolution
 	#[test]
 	fn uc003_resolve_start_positive_offset_passthrough() {
-		assert_eq!(resolve_start_zoned("2026-06-15T19:30:00+02:00").unwrap(), "2026-06-15T19:30:00+02:00");
+		assert_eq!(resolve_zoned("2026-06-15T19:30:00+02:00", "--start").unwrap(), "2026-06-15T19:30:00+02:00");
 	}
 
 	/// UC-003 | BR-001: Naive Datetime Timezone Resolution
 	#[test]
 	fn uc003_resolve_start_negative_offset_passthrough() {
-		assert_eq!(resolve_start_zoned("2026-06-15T19:30:00-05:00").unwrap(), "2026-06-15T19:30:00-05:00");
+		assert_eq!(resolve_zoned("2026-06-15T19:30:00-05:00", "--start").unwrap(), "2026-06-15T19:30:00-05:00");
 	}
 
 	/// UC-003 | BR-001: Naive Datetime Timezone Resolution
 	#[test]
 	fn uc003_resolve_start_naive_adds_local_offset() {
-		let result = resolve_start_zoned("2026-06-15T19:30:00").unwrap();
+		let result = resolve_zoned("2026-06-15T19:30:00", "--start").unwrap();
 		// Must start with the same date/time and have an offset
 		assert!(result.starts_with("2026-06-15T19:30:00"));
 		assert!(result.contains('+') || result.contains('-'));
@@ -370,14 +404,14 @@ mod tests {
 	/// UC-003 | BR-001: Naive Datetime Timezone Resolution
 	#[test]
 	fn uc003_resolve_start_naive_short_format() {
-		let result = resolve_start_zoned("2026-06-15T19:30").unwrap();
+		let result = resolve_zoned("2026-06-15T19:30", "--start").unwrap();
 		assert!(result.starts_with("2026-06-15T19:30:00"));
 	}
 
 	/// UC-003 | BR-001: Naive Datetime Timezone Resolution
 	#[test]
 	fn uc003_resolve_start_date_only_rejected() {
-		let result = resolve_start_zoned("2026-06-15");
+		let result = resolve_zoned("2026-06-15", "--start");
 		assert!(result.is_err());
 		assert!(result.unwrap_err().to_string().contains("requires a datetime"));
 	}
@@ -385,9 +419,53 @@ mod tests {
 	/// UC-003 | BR-001: Naive Datetime Timezone Resolution
 	#[test]
 	fn uc003_resolve_start_invalid_format_rejected() {
-		let result = resolve_start_zoned("2026-06-15Tnonsense");
+		let result = resolve_zoned("2026-06-15Tnonsense", "--start");
 		assert!(result.is_err());
 		assert!(result.unwrap_err().to_string().contains("Invalid datetime format"));
+	}
+
+	const UNREADABLE_DATETIMES: [&str; 8] = [
+		"2026-13-99T99:99:99Z",
+		"2026-02-30T19:30:00+02:00",
+		"2026-06-15T25:00:00",
+		"2026-06-15T19:30:00+99:99",
+		"2026-06-15T19:30:00Zfoo",
+		"2026-6-15T19:30:00Z",
+		"2026-06-15T9:30Z",
+		"fooT+",
+	];
+
+	/// UC-003 | A2: Invalid Start Datetime
+	/// Business Rules: BR-001
+	#[test]
+	fn uc003_resolve_start_unreadable_values_rejected() {
+		for value in UNREADABLE_DATETIMES {
+			let error = resolve_zoned(value, "--start").expect_err(value).to_string();
+			assert!(error.contains("--start") && error.contains(value), "{error}");
+		}
+	}
+
+	/// UC-002 | A13: Unreadable Date
+	/// Business Rules: BR-005
+	#[test]
+	fn uc002_normalize_unreadable_values_rejected() {
+		for value in UNREADABLE_DATETIMES.into_iter().chain(["2026-02-30", "2026-1-5", "tomorrow", ""]) {
+			let error = normalize_datetime(value, "00:00:00Z", "--from").expect_err(value).to_string();
+			assert!(error.contains("--from") && error.contains("2026-01-01"), "{error}");
+		}
+	}
+
+	/// UC-006 | A4: Invalid Data Field Value
+	#[test]
+	fn uc006_invalid_date_names_data_field() {
+		for value in ["joined=2026-06-15", "joined=2026-13-99T99:99:99Z"] {
+			let cli = Cli::parse_from(["km", "member", "add", "--mail", "a@example.com", "--prop-date", value]);
+			let Commands::Member { action: MemberAction::Add(args) } = cli.command else {
+				panic!("Expected member add")
+			};
+			let error = build_member_input(args).err().expect("invalid date").to_string();
+			assert!(error.contains("data field 'joined'") && !error.contains("--start"), "{error}");
+		}
 	}
 
 	fn default_list_args() -> ListArgs {
@@ -411,7 +489,7 @@ mod tests {
 	/// UC-002 | BR-001: Default Date Mode
 	#[test]
 	fn uc002_build_filter_defaults_to_upcoming() {
-		let filter = build_filter(&default_list_args());
+		let filter = build_filter(&default_list_args()).unwrap();
 		let json = serde_json::to_string(&filter).unwrap();
 		assert!(json.contains("\"dateMode\":\"UPCOMING\""));
 		assert!(!json.contains("filterStart"));
@@ -427,7 +505,7 @@ mod tests {
 			to: Some("2026-12-31".to_string()),
 			..default_list_args()
 		};
-		let filter = build_filter(&args);
+		let filter = build_filter(&args).unwrap();
 		let json = serde_json::to_string(&filter).unwrap();
 		assert!(json.contains("\"dateMode\":\"FROM_DATE\""));
 		assert!(json.contains("\"filterStart\":\"2026-01-01T00:00:00Z\""));
@@ -446,7 +524,7 @@ mod tests {
 			sort: Some(cli::SortMode::Startdate),
 			..default_list_args()
 		};
-		let filter = build_filter(&args);
+		let filter = build_filter(&args).unwrap();
 		let json = serde_json::to_string(&filter).unwrap();
 		assert!(json.contains("\"activationStatusList\":[\"ACTIVE\",\"CANCELLED\"]"));
 		assert!(json.contains("\"publishedStatus\":\"PUBLISHED\""));
@@ -455,12 +533,12 @@ mod tests {
 		assert!(json.contains("\"sortMode\":\"STARTDATE\""));
 	}
 
-	/// UC-002 | A11: Explicit Page Selection
+	/// UC-002 | A4: Explicit Page Selection
 	/// Business Rules: BR-003
 	#[test]
 	fn uc002_build_filter_explicit_page() {
 		let args = ListArgs { page: Some(3), ..default_list_args() };
-		let filter = build_filter(&args);
+		let filter = build_filter(&args).unwrap();
 		let json = serde_json::to_string(&filter).unwrap();
 		assert!(json.contains("\"page\":3"));
 	}
@@ -477,14 +555,14 @@ mod tests {
 		}
 	}
 
-	/// UC-003 | A9: Missing Required Flags
+	/// UC-003 | A10: Missing Required Flags
 	#[test]
 	fn uc003_missing_template_rejected() {
 		let result = Cli::try_parse_from(["km", "appointment", "create", "--start", "2026-06-15T19:30:00"]);
 		assert!(result.is_err());
 	}
 
-	/// UC-003 | A9: Missing Required Flags
+	/// UC-003 | A10: Missing Required Flags
 	#[test]
 	fn uc003_missing_start_rejected() {
 		let result = Cli::try_parse_from(["km", "appointment", "create", "--template", "tmpl-1"]);
@@ -493,7 +571,7 @@ mod tests {
 	/// UC-002 | Required typeIds default
 	#[test]
 	fn uc002_default_type_ids() {
-		assert_eq!(build_filter(&default_list_args()).type_ids, ALL_TYPE_IDS);
+		assert_eq!(build_filter(&default_list_args()).unwrap().type_ids, ALL_TYPE_IDS);
 	}
 
 	/// UC-002 | A2: Explicit appointment types replace the default
@@ -503,7 +581,7 @@ mod tests {
 			type_ids: vec![2, 5],
 			..default_list_args()
 		};
-		assert_eq!(build_filter(&args).type_ids, vec![2, 5]);
+		assert_eq!(build_filter(&args).unwrap().type_ids, vec![2, 5]);
 	}
 
 	/// UC-002 / UC-003 | Legacy top-level commands are removed
@@ -523,7 +601,7 @@ mod tests {
 		assert!(matches!(Cli::parse_from(["km", "member", "list"]).command, Commands::Member { action: MemberAction::List(_) }));
 	}
 
-	/// UC-005 | A1: Filter by Email
+	/// UC-005 | A2: Filter by Email
 	#[test]
 	fn uc005_mail_filter_ignores_case_and_can_return_empty() {
 		let members: Vec<MemberDto> = serde_json::from_str(r#"[{"mail":"Alex@Example.com"},{"mail":"other@example.com"}]"#).unwrap();
@@ -541,7 +619,7 @@ mod tests {
 		));
 	}
 
-	/// UC-006 | A2: Invalid Data Field
+	/// UC-006 | A4: Invalid Data Field Value
 	#[test]
 	fn uc006_invalid_properties_are_rejected() {
 		for value in ["x=abc", "x=NaN"] {
@@ -593,7 +671,7 @@ mod tests {
 		assert_eq!(input.properties[1].value_date.as_deref(), Some("2026-06-15T19:30:00+02:00"));
 	}
 
-	/// UC-007 | A2: No Change Provided
+	/// UC-007 | A3: Nothing to Update
 	#[test]
 	fn uc007_update_requires_a_change() {
 		let cli = Cli::parse_from(["km", "member", "update", "--mail", "a@example.com"]);

@@ -94,7 +94,7 @@ pub struct ListArgs {
 	pub cancelled: bool,
 
 	/// Show only published appointments
-	#[arg(long)]
+	#[arg(long, conflicts_with = "unpublished")]
 	pub published: bool,
 
 	/// Show only unpublished appointments

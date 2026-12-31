@@ -15,10 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `km appointment list` rejects `--published` together with `--unpublished`
 - `km appointment list` shows `createdAt` and the meeting time in the appointment's timezone, unless `--utc` is set
 
 ### Fixed
 
+- Unreadable or nonexistent dates are rejected before a request is sent, also when they carry an offset
+- An invalid `--prop-date` value names its data field instead of `--start`
 - A configuration file that cannot be parsed no longer shows its content, which could include an API key, in the error message
 
 ## [0.3.0] - 2026-10-18
