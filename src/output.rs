@@ -144,25 +144,25 @@ fn convert_appointment_times(appointment: &AppointmentDto) -> anyhow::Result<ser
 	if let serde_json::Value::Object(ref mut map) = value {
 		let tz_id = appointment.timezone_id.as_deref();
 
-		if let Some(start) = appointment.start.as_deref()
-			&& let Some(converted) = convert_to_local(start, tz_id)
-		{
-			map.insert("start".to_string(), serde_json::Value::String(converted));
+		let datetimes = [
+			("start", &appointment.start),
+			("end", &appointment.end),
+			("statusDeadline", &appointment.status_deadline),
+			("remindDeadline", &appointment.remind_deadline),
+			("createdAt", &appointment.created_at),
+		];
+		for (key, datetime) in datetimes {
+			if let Some(converted) = datetime.as_deref().and_then(|raw| convert_to_local(raw, tz_id)) {
+				map.insert(key.to_string(), converted.into());
+			}
 		}
-		if let Some(end) = appointment.end.as_deref()
-			&& let Some(converted) = convert_to_local(end, tz_id)
+		if let Some(converted) = appointment
+			.meeting_point
+			.as_ref()
+			.and_then(|point| point.meeting_date_time.as_deref())
+			.and_then(|raw| convert_to_local(raw, tz_id))
 		{
-			map.insert("end".to_string(), serde_json::Value::String(converted));
-		}
-		if let Some(sd) = appointment.status_deadline.as_deref()
-			&& let Some(converted) = convert_to_local(sd, tz_id)
-		{
-			map.insert("statusDeadline".to_string(), serde_json::Value::String(converted));
-		}
-		if let Some(rd) = appointment.remind_deadline.as_deref()
-			&& let Some(converted) = convert_to_local(rd, tz_id)
-		{
-			map.insert("remindDeadline".to_string(), serde_json::Value::String(converted));
+			map["meetingPoint"]["meetingDateTime"] = converted.into();
 		}
 	}
 
@@ -197,17 +197,33 @@ mod tests {
 		assert!(result.is_none());
 	}
 
-	/// UC-002 | A5: UTC Output
+	/// UC-002 | A7: UTC Output
 	#[test]
 	fn uc002_format_datetime_utc_returns_raw() {
 		let result = format_datetime(Some("2026-03-15T17:00:00Z"), Some("Europe/Zurich"), true);
 		assert_eq!(result, "2026-03-15T17:00:00Z");
 	}
 
-	/// UC-002 | A6: No Appointments Found
+	/// UC-002 | BR-004: Timezone Display Default
 	#[test]
 	fn uc002_format_datetime_none_returns_empty() {
 		let result = format_datetime(None, Some("Europe/Zurich"), false);
 		assert_eq!(result, "");
+	}
+
+	/// UC-002 | BR-004: Timezone Display Default
+	#[test]
+	fn uc002_json_converts_every_datetime() {
+		let raw = "2026-03-15T17:00:00Z";
+		let appointment: AppointmentDto = serde_json::from_value(serde_json::json!({
+			"timezoneId": "Europe/Zurich", "start": raw, "end": raw, "statusDeadline": raw, "remindDeadline": raw, "createdAt": raw,
+			"meetingPoint": {"meetingDateTime": raw}
+		}))
+		.unwrap();
+		let value = convert_appointment_times(&appointment).unwrap();
+		for key in ["start", "end", "statusDeadline", "remindDeadline", "createdAt"] {
+			assert_eq!(value[key], "Sun 2026-03-15 18:00 CET", "{key}");
+		}
+		assert_eq!(value["meetingPoint"]["meetingDateTime"], "Sun 2026-03-15 18:00 CET");
 	}
 }
