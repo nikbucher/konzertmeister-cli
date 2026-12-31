@@ -395,6 +395,9 @@
           "description": {
             "type": "string"
           },
+          "leaderOnlyDescription": {
+            "type": "string"
+          },
           "start": {
             "type": "string",
             "format": "YYYY-MM-DDTHH:mm:ss±hh:mm",
@@ -509,6 +512,16 @@
           },
           "imageGenerated": {
             "type": "boolean"
+          },
+          "invoiceKmUserId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invoicingEnabled": {
+            "type": "boolean"
+          },
+          "orgInvoiceDiscount": {
+            "$ref": "#/components/schemas/DiscountDtoV3"
           }
         }
       },
@@ -531,6 +544,16 @@
           },
           "timezoneId": {
             "type": "string"
+          },
+          "invoiceKmUserId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invoicingEnabled": {
+            "type": "boolean"
+          },
+          "orgInvoiceDiscount": {
+            "$ref": "#/components/schemas/DiscountDtoV3"
           }
         }
       },
@@ -547,6 +570,49 @@
           "associationId": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DiscountDtoV3": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "GLOBAL_ABSOLUTE",
+              "GLOBAL_PERCENTAGE",
+              "ONETIME_ABSOLUTE",
+              "ONETIME_PERCENTAGE"
+            ]
+          },
+          "orgId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used": {
+            "type": "boolean"
+          },
+          "durable": {
+            "type": "boolean"
           }
         }
       },
@@ -1028,6 +1094,9 @@
           "totpSecret": {
             "type": "string"
           },
+          "pushEnabledAssociation": {
+            "type": "boolean"
+          },
           "activeMember": {
             "type": "boolean"
           },
@@ -1126,7 +1195,8 @@
               "LEADER",
               "SECRETARY",
               "CO_LEADER"
-            ]
+            ],
+            "readOnly": true
           }
         },
         "required": [
@@ -1409,6 +1479,20 @@
           "paymentReceivedDate": {
             "type": "string",
             "format": "date-time"
+          },
+          "paidByAssociationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paidByAssociationName": {
+            "type": "string"
+          },
+          "paidByAssociationDistrictId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paidByAssociationDistrictName": {
+            "type": "string"
           }
         }
       },
@@ -1539,6 +1623,14 @@
           },
           "sepaDirectDebitLast4": {
             "type": "string"
+          },
+          "paidByAssociationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paidByAssociationDistrictId": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -1675,6 +1767,12 @@
           },
           "address": {
             "$ref": "#/components/schemas/AddressDto"
+          },
+          "membershipSubOrgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgDtoV2"
+            }
           },
           "properties": {
             "type": "array",
