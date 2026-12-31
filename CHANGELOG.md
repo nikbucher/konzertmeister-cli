@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `leaderOnlyDescription` in the JSON output of `km appointment list` and `km appointment create`
 - `membershipSubOrgs` in the JSON output of `km member list`
 
+### Fixed
+
+- A configuration file that cannot be parsed no longer shows its content, which could include an API key, in the error message
+
 ## [0.3.0] - 2026-10-18
 
 ### Added

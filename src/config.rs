@@ -28,7 +28,15 @@ pub fn load_config() -> anyhow::Result<KmConfig> {
 		return Ok(KmConfig::default());
 	}
 	let content = std::fs::read_to_string(&path).with_context(|| format!("Failed to read config at {}", path.display()))?;
-	toml::from_str(&content).with_context(|| format!("Failed to parse config at {}", path.display()))
+	parse_config(&content).with_context(|| format!("Failed to parse config at {}", path.display()))
+}
+
+/// The error names only the line number: the parser's own message quotes the line, which may hold an API key (UC-001 BR-001).
+fn parse_config(content: &str) -> anyhow::Result<KmConfig> {
+	toml::from_str(content).map_err(|error| {
+		let line = error.span().and_then(|span| content.get(..span.start)).map_or(1, |before| before.matches('\n').count() + 1);
+		anyhow::anyhow!("Invalid configuration near line {line}. Run 'km config edit' to fix it.")
+	})
 }
 
 pub fn save_config(config: &KmConfig) -> anyhow::Result<()> {
@@ -322,10 +330,24 @@ mod tests {
 		assert!(msg.contains("beta"));
 	}
 
+	/// UC-001 | BR-001: API Key Security
+	#[test]
+	fn uc001_parse_error_does_not_show_api_key() {
+		for content in [
+			"[profiles.band]\napi_key = \"top-secret\n",
+			"[profiles.band]\napi_key = top-secret\n",
+			"[profiles]\nband = \"top-secret\"\n",
+		] {
+			let error = format!("{:#}", parse_config(content).err().expect("invalid config"));
+			assert!(!error.contains("secret"), "{error}");
+			assert!(error.contains("line 2"), "{error}");
+		}
+	}
+
 	/// UC-001 | BR-003: Configuration Directory
 	#[test]
 	fn uc001_config_path_ends_with_config_toml() {
 		let path = config_path().unwrap();
-		assert!(path.ends_with("km/config.toml"));
+		assert!(path.ends_with(if cfg!(windows) { "km/config/config.toml" } else { "km/config.toml" }));
 	}
 }
